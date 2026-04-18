@@ -12,8 +12,11 @@ const buildCampaignQuery = (search, category, urgency, status, ngoId) => {
   if (ngoId) {
     query.ngo = ngoId;
   } else {
-    // For donors, only show Active campaigns
-    query.status = status || "Active";
+    // For public/donors, show both Active and Completed campaigns by default
+    // Only filter if status is explicitly provided
+    if (status) {
+      query.status = status;
+    }
   }
 
   if (category) {
@@ -40,21 +43,36 @@ const applyTextSearch = (campaigns, search) => {
   );
 };
 
-// Get all campaigns with filters
-const getAllCampaigns = async (search, category, urgency, status, ngoId) => {
+// Get all campaigns with filters and pagination
+const getAllCampaigns = async (search, category, urgency, status, ngoId, page = 1, limit = 10) => {
   try {
     const query = buildCampaignQuery(search, category, urgency, status, ngoId);
     
+    // Count total documents for pagination
+    const totalCampaigns = await Campaign.countDocuments(query);
+    const totalPages = Math.ceil(totalCampaigns / limit);
+    const skip = (page - 1) * limit;
+
     let campaigns = await Campaign.find(query)
       .populate("ngo", "organizationName email verified")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit);
 
-    // Apply text search
-    campaigns = applyTextSearch(campaigns, search);
+    // Apply text search if provided
+    if (search) {
+      campaigns = applyTextSearch(campaigns, search);
+    }
 
     return {
       success: true,
       campaigns,
+      pagination: {
+        totalCampaigns,
+        totalPages,
+        currentPage: parseInt(page),
+        limit: parseInt(limit)
+      }
     };
   } catch (error) {
     console.error("Get campaigns error:", error);
@@ -74,8 +92,9 @@ const getCampaignById = async (id, isPublic = true) => {
       throw new Error("Campaign not found");
     }
 
-    // Only show Active campaigns to public/donors
-    if (isPublic && campaign.status !== "Active") {
+    // Allow both Active and Completed campaigns to be viewed by public/donors
+    // Only restrict campaigns that are Suspended
+    if (isPublic && campaign.status === "Suspended") {
       throw new Error("Campaign is not available");
     }
 
@@ -128,7 +147,7 @@ const prepareCampaignData = (userId, campaignData, imageBase64) => {
     ngo: userId,
     title: campaignData.title,
     description: campaignData.description,
-    fullDescription: campaignData.fullDescription || campaignData.description,
+    fullDescription: campaignData.description, // Sync for compatibility
     category: campaignData.category,
     location: campaignData.location,
     goal: parseInt(campaignData.goal),
@@ -251,6 +270,12 @@ const deleteCampaign = async (campaignId, userId, userRole) => {
     // Check ownership
     await checkCampaignOwnership(campaignId, userId, userRole);
     
+    // Check for donations
+    const donationExists = await Donation.findOne({ campaign: campaignId, status: "Completed" });
+    if (donationExists) {
+      throw new Error("This campaign has already received donations and cannot be deleted.");
+    }
+    
     // Delete campaign
     await Campaign.findByIdAndDelete(campaignId);
 
@@ -289,10 +314,12 @@ const getMyStats = async (ngoId) => {
       .map(c => ({
         id: c._id,
         title: c.title,
+        image: c.image,
         raised: c.raised || 0,
         goal: c.goal,
         donors: c.donors || 0,
         status: c.status,
+        urgency: c.urgency,
         createdAt: c.createdAt
       }));
 

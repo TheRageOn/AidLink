@@ -25,6 +25,11 @@ const userSchema = new mongoose.Schema(
       required: true,
       minlength: 6,
     },
+    // Profile picture field (common for all users)
+    profilePicture: {
+      type: String, // Base64 encoded image data or URL
+      default: null,
+    },
     // Donor specific fields
     name: {
       type: String,
@@ -45,6 +50,12 @@ const userSchema = new mongoose.Schema(
         return this.role === "ngo";
       },
     },
+    officialWebsite: {
+      type: String,
+      required: function () {
+        return this.role === "ngo";
+      },
+    },
     panPhoto: {
       type: String, // Base64 encoded image data
       required: function () {
@@ -54,6 +65,21 @@ const userSchema = new mongoose.Schema(
     isVerified: {
       type: Boolean,
       default: false,
+    },
+    // Email verification fields
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    emailVerificationToken: {
+      type: String,
+      default: null,
+    },
+    // Account status
+    status: {
+      type: String,
+      enum: ["active", "suspended", "locked"],
+      default: "active",
     },
     createdAt: {
       type: Date,

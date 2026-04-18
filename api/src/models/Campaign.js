@@ -11,10 +11,24 @@ const campaignSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      validate: {
+        validator: function(v) {
+          const words = v.trim().split(/\s+/).filter(word => word.length > 0);
+          return words.length <= 14;
+        },
+        message: "Campaign title must not exceed 14 words for optimal visibility."
+      }
     },
     description: {
       type: String,
-      required: true,
+      required: [true, "Campaign description is required"],
+      validate: {
+        validator: function(v) {
+          const words = v.trim().split(/\s+/).filter(word => word.length > 0);
+          return words.length >= 20;
+        },
+        message: "Description must be at least 20 words long to provide enough detail for donors."
+      }
     },
     fullDescription: {
       type: String,

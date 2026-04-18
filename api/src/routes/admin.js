@@ -5,6 +5,7 @@ const Campaign = require("../models/Campaign");
 const Donation = require("../models/Donation");
 const ImpactPost = require("../models/ImpactPost");
 const authenticate = require("../middleware/auth");
+const { sendNGOApprovalEmail, sendNGORejectionEmail } = require("../services/emailVerificationService");
 
 // Middleware to check admin role
 const isAdmin = (req, res, next) => {
@@ -41,7 +42,7 @@ router.get("/pending-ngos", authenticate, isAdmin, async (req, res) => {
 // POST /api/admin/verify-ngo/:id - Verify/reject NGO with Cascade
 router.post("/verify-ngo/:id", authenticate, isAdmin, async (req, res) => {
   try {
-    const { approved } = req.body;
+    const { approved, reason } = req.body;
     const ngo = await User.findById(req.params.id);
 
     if (!ngo || ngo.role !== "ngo") {
@@ -54,12 +55,23 @@ router.post("/verify-ngo/:id", authenticate, isAdmin, async (req, res) => {
     if (approved) {
       ngo.isVerified = true;
       await ngo.save();
+
+      // Send approval email (async)
+      sendNGOApprovalEmail(ngo.email, ngo.organizationName).catch(err => {
+        console.error("Failed to send NGO approval email:", err);
+      });
+
       res.json({
         success: true,
-        message: "NGO verified successfully",
+        message: "NGO verified successfully and approval email sent",
         ngo,
       });
     } else {
+      // Send rejection email before deleting (async)
+      sendNGORejectionEmail(ngo.email, ngo.organizationName, reason).catch(err => {
+        console.error("Failed to send NGO rejection email:", err);
+      });
+
       // First get all campaign IDs before deleting campaigns
       const ngoCampaigns = await Campaign.find({ ngo: req.params.id }).select("_id");
       const campaignIds = ngoCampaigns.map(campaign => campaign._id);
@@ -77,7 +89,7 @@ router.post("/verify-ngo/:id", authenticate, isAdmin, async (req, res) => {
       await User.findByIdAndDelete(req.params.id);
       res.json({
         success: true,
-        message: "NGO rejected and all related campaigns, impact posts, and donations have been removed",
+        message: "NGO rejected and all related campaigns, impact posts, and donations have been removed. Rejection email sent.",
       });
     }
   } catch (error) {

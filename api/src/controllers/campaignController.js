@@ -12,8 +12,8 @@ const {
 // GET /api/campaigns - Get all campaigns (public)
 const getAllCampaignsController = async (req, res) => {
   try {
-    const { search, category, urgency, status, ngoId } = req.query;
-    const result = await getAllCampaigns(search, category, urgency, status, ngoId);
+    const { search, category, urgency, status, ngoId, page, limit } = req.query;
+    const result = await getAllCampaigns(search, category, urgency, status, ngoId, page, limit);
     
     res.json(result);
   } catch (error) {

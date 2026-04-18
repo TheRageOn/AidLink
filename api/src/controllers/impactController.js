@@ -10,6 +10,10 @@ const {
   toggleLikeImpactPost,
   addCommentToImpactPost,
   deleteCommentFromImpactPost,
+  updateCommentOnImpactPost,
+  addReplyToComment,
+  deleteReplyFromComment,
+  updateReplyOnComment,
 } = require("../services/impactService");
 
 // GET /api/impact - Get all impact posts (public for donors)
@@ -252,6 +256,143 @@ const deleteCommentFromImpactPostController = async (req, res) => {
   }
 };
 
+// PUT /api/impact/:postId/comments/:commentId - Update (edit) a comment
+const updateCommentOnImpactPostController = async (req, res) => {
+  try {
+    const { content } = req.body;
+
+    if (!content || content.trim() === "") {
+      return res.status(400).json({
+        success: false,
+        message: "Comment content is required",
+      });
+    }
+
+    const result = await updateCommentOnImpactPost(
+      req.params.postId,
+      req.params.commentId,
+      req.user._id,
+      content.trim()
+    );
+
+    res.json(result);
+  } catch (error) {
+    console.error("Update comment error:", error);
+
+    if (error.message === "Impact post not found" || error.message === "Comment not found") {
+      return res.status(404).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    if (error.message === "Not authorized to edit this comment") {
+      return res.status(403).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    res.status(500).json({
+      success: false,
+      message: error.message || "Error updating comment",
+    });
+  }
+};
+
+// POST /api/impact/:postId/comments/:commentId/replies - Add reply to a comment
+const addReplyToCommentController = async (req, res) => {
+  try {
+    const { content } = req.body;
+    const { postId, commentId } = req.params;
+
+    if (!content || content.trim() === "") {
+      return res.status(400).json({
+        success: false,
+        message: "Reply content is required",
+      });
+    }
+
+    const result = await addReplyToComment(postId, commentId, req.user._id, content.trim());
+    res.status(201).json(result);
+  } catch (error) {
+    console.error("Add reply error:", error);
+    if (error.message === "Impact post not found" || error.message === "Comment not found") {
+      return res.status(404).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    res.status(500).json({
+      success: false,
+      message: error.message || "Error adding reply",
+    });
+  }
+};
+
+// DELETE /api/impact/:postId/comments/:commentId/replies/:replyId - Delete reply from a comment
+const deleteReplyFromCommentController = async (req, res) => {
+  try {
+    const { postId, commentId, replyId } = req.params;
+    const result = await deleteReplyFromComment(postId, commentId, replyId, req.user._id, req.user.role);
+    res.json(result);
+  } catch (error) {
+    console.error("Delete reply error:", error);
+    if (error.message === "Impact post not found" || error.message === "Comment not found" || error.message === "Reply not found") {
+      return res.status(404).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    if (error.message === "Not authorized to delete this reply") {
+      return res.status(403).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    res.status(500).json({
+      success: false,
+      message: error.message || "Error deleting reply",
+    });
+  }
+};
+
+// PUT /api/impact/:postId/comments/:commentId/replies/:replyId - Update (edit) a reply
+const updateReplyOnCommentController = async (req, res) => {
+  try {
+    const { content } = req.body;
+    const { postId, commentId, replyId } = req.params;
+
+    if (!content || content.trim() === "") {
+      return res.status(400).json({
+        success: false,
+        message: "Reply content is required",
+      });
+    }
+
+    const result = await updateReplyOnComment(postId, commentId, replyId, req.user._id, content.trim());
+    res.json(result);
+  } catch (error) {
+    console.error("Update reply error:", error);
+    if (error.message === "Impact post not found" || error.message === "Comment not found" || error.message === "Reply not found") {
+      return res.status(404).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    if (error.message === "Not authorized to edit this reply") {
+      return res.status(403).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    res.status(500).json({
+      success: false,
+      message: error.message || "Error updating reply",
+    });
+  }
+};
+
 module.exports = {
   getAllImpactPostsController,
   getMyImpactPostsController,
@@ -262,4 +403,8 @@ module.exports = {
   toggleLikeImpactPostController,
   addCommentToImpactPostController,
   deleteCommentFromImpactPostController,
+  updateCommentOnImpactPostController,
+  addReplyToCommentController,
+  deleteReplyFromCommentController,
+  updateReplyOnCommentController,
 };

@@ -44,26 +44,16 @@ export default function AdminNavbar() {
             href="/admin/dashboard"
             className="flex items-center gap-3 group"
           >
-            <motion.div
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              className="w-10 h-10 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl flex items-center justify-center shadow-lg shadow-blue-900/20"
-            >
-              <svg
-                className="w-6 h-6 text-white"
-                fill="currentColor"
-                viewBox="0 0 20 20"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </motion.div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
-              AidLink <span className="text-blue-500">Admin</span>
-            </h1>
+            <span className="relative inline-flex items-end gap-0 select-none">
+              <span className="text-2xl font-black tracking-tight text-blue-400">
+                Aid
+              </span>
+              <span className="relative text-2xl font-black tracking-tight text-green-400">
+                Link
+                <span className="absolute -bottom-1 left-0 w-full h-0.5 rounded-full bg-gradient-to-r from-blue-400 to-green-400 opacity-60" />
+              </span>
+            </span>
+            <span className="text-blue-500 text-xl font-bold">Admin</span>
           </Link>
 
           {/* Navigation Links */}

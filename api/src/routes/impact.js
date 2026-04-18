@@ -13,6 +13,10 @@ const {
   toggleLikeImpactPostController,
   addCommentToImpactPostController,
   deleteCommentFromImpactPostController,
+  updateCommentOnImpactPostController,
+  addReplyToCommentController,
+  deleteReplyFromCommentController,
+  updateReplyOnCommentController,
 } = require("../controllers/impactController");
 
 // GET /api/impact - Get all impact posts (public for donors)
@@ -39,7 +43,19 @@ router.post("/:id/like", authenticate, toggleLikeImpactPostController);
 // POST /api/impact/:id/comments - Add comment to impact post
 router.post("/:id/comments", authenticate, addCommentToImpactPostController);
 
+// PUT /api/impact/:postId/comments/:commentId - Edit a comment
+router.put("/:postId/comments/:commentId", authenticate, updateCommentOnImpactPostController);
+
 // DELETE /api/impact/:postId/comments/:commentId - Delete comment from impact post
 router.delete("/:postId/comments/:commentId", authenticate, deleteCommentFromImpactPostController);
+
+// POST /api/impact/:postId/comments/:commentId/replies - Add reply to a comment
+router.post("/:postId/comments/:commentId/replies", authenticate, addReplyToCommentController);
+
+// DELETE /api/impact/:postId/comments/:commentId/replies/:replyId - Delete reply from a comment
+router.delete("/:postId/comments/:commentId/replies/:replyId", authenticate, deleteReplyFromCommentController);
+
+// PUT /api/impact/:postId/comments/:commentId/replies/:replyId - Update (edit) a reply
+router.put("/:postId/comments/:commentId/replies/:replyId", authenticate, updateReplyOnCommentController);
 
 module.exports = router;

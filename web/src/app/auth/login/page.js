@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 
 export default function LoginPage() {
+  // UI State
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -14,6 +15,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const router = useRouter();
 
+  // Input Change Handler
   const handleChange = (e) => {
     const value =
       e.target.type === "checkbox" ? e.target.checked : e.target.value;
@@ -21,6 +23,7 @@ export default function LoginPage() {
     setError("");
   };
 
+  // Authentication Submission Handler
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -44,18 +47,20 @@ export default function LoginPage() {
         throw new Error(data.message || "Login failed");
       }
 
-      // Check if NGO is not verified (backend should handle this, but double-check)
+      // Verification check for NGO accounts
       if (data.user && data.user.role === "ngo" && !data.user.isVerified) {
-        throw new Error("Your NGO account is pending verification. Please wait for admin approval. You will receive an email notification once your account is verified.");
+        throw new Error(
+          "Your NGO account is pending verification. Please wait for admin approval. You will receive an email notification once your account is verified.",
+        );
       }
 
-      // Store token in localStorage
+      // Session Persistence
       if (data.token) {
         localStorage.setItem("token", data.token);
         localStorage.setItem("user", JSON.stringify(data.user));
       }
 
-      // Redirect based on user role
+      // Role-Based Access Control (RBAC) Redirects
       if (data.user.role === "donor") {
         router.push("/donor/dashboard");
       } else if (data.user.role === "ngo") {
@@ -73,68 +78,125 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2">
-      {/* LEFT – BRAND / INFO */}
+    <div className="min-h-screen flex">
+      {/* Brand & Marketing Section */}
       <motion.div
         initial={{ opacity: 0, x: -50 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.6 }}
-        className="hidden lg:flex flex-col justify-between bg-gradient-to-br from-blue-600 to-blue-700 p-12 text-white relative overflow-hidden"
+        className="hidden lg:flex lg:w-1/2 relative overflow-hidden"
       >
-        <div className="absolute inset-0 bg-black opacity-10"></div>
-        <div className="relative z-10">
-          <h1 className="text-4xl font-bold tracking-tight mb-2">AidLink</h1>
-          <p className="text-blue-200 text-sm">Connecting hearts, changing lives</p>
+        <div 
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{
+            backgroundImage: "url('/loginpageimage.jpg')"
+          }}
+        >
+          <div className="absolute inset-0 bg-gradient-to-br from-blue-900/80 via-blue-800/70 to-blue-900/80"></div>
         </div>
+        
+        <div className="relative z-10 flex flex-col justify-between p-12 text-white w-full">
+          <div>
+            <Link
+              href="/"
+              className="relative inline-flex items-end gap-0 select-none"
+            >
+              <span className="text-2xl font-black tracking-tight text-blue-700">
+                Aid
+              </span>
+              <span className="relative text-2xl font-black tracking-tight text-green-600">
+                Link
+                <span className="absolute -bottom-1 left-0 w-full h-0.5 rounded-full bg-gradient-to-r from-green-500 to-blue-500 opacity-60" />
+              </span>
+            </Link>
+            <p className="text-blue-200 text-sm mt-2">
+              Connecting hearts, changing lives
+            </p>
+          </div>
 
-        <div className="relative z-10">
-          <h2 className="text-5xl font-extrabold leading-tight mb-6">
-            Welcome back!
-            <br />
-            <span className="text-blue-200">Let's make a difference together.</span>
-          </h2>
-          <p className="text-lg opacity-95 max-w-md mb-8">
-            Log in to manage donations, track impact, and collaborate with NGOs
-            securely and efficiently.
+          <div>
+            <h2 className="text-5xl font-extrabold leading-tight mb-6">
+              Welcome back!
+              <br />
+              <span className="text-blue-200">
+                Let's make a difference together.
+              </span>
+            </h2>
+            <p className="text-lg opacity-95 max-w-md mb-8">
+              Log in to manage donations, track impact, and collaborate with NGOs
+              securely and efficiently.
+            </p>
+
+            <ul className="space-y-4 text-base">
+              <li className="flex items-center gap-3">
+                <svg
+                  className="w-6 h-6 text-green-300"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                Secure, privacy-first access
+              </li>
+              <li className="flex items-center gap-3">
+                <svg
+                  className="w-6 h-6 text-green-300"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                Fast and reliable platform
+              </li>
+              <li className="flex items-center gap-3">
+                <svg
+                  className="w-6 h-6 text-green-300"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                Built for real-world impact
+              </li>
+            </ul>
+          </div>
+
+          <p className="text-xs opacity-70">
+            © 2025 AidLink. All rights reserved.
           </p>
-
-          <ul className="space-y-4 text-base">
-            <li className="flex items-center gap-3">
-              <svg className="w-6 h-6 text-green-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-              </svg>
-              Secure, privacy-first access
-            </li>
-            <li className="flex items-center gap-3">
-              <svg className="w-6 h-6 text-green-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-              </svg>
-              Fast and reliable platform
-            </li>
-            <li className="flex items-center gap-3">
-              <svg className="w-6 h-6 text-green-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-              </svg>
-              Built for real-world impact
-            </li>
-          </ul>
         </div>
-
-        <p className="relative z-10 text-xs opacity-70">
-          © 2025 AidLink. All rights reserved.
-        </p>
       </motion.div>
 
-      {/* RIGHT – LOGIN FORM */}
+      {/* Authentification Interface */}
       <motion.div
         initial={{ opacity: 0, x: 50 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.6 }}
-        className="flex items-center justify-center px-6 py-12 bg-slate-50"
+        className="flex items-center justify-center w-full lg:w-1/2 px-6 py-12 bg-white"
       >
         <div className="w-full max-w-md">
           <div className="mb-8 text-center lg:text-left">
-            <h2 className="text-4xl font-bold text-gray-900 mb-2">Welcome back</h2>
+            <h2 className="text-4xl font-bold text-gray-900 mb-2">
+              Welcome back
+            </h2>
             <p className="text-gray-600">Log in to your AidLink account</p>
           </div>
 
@@ -186,7 +248,10 @@ export default function LoginPage() {
                 />
                 Remember me
               </label>
-              <Link href="#" className="text-blue-600 hover:text-blue-700 hover:underline font-medium">
+              <Link
+                href="#"
+                className="text-blue-600 hover:text-blue-700 hover:underline font-medium"
+              >
                 Forgot password?
               </Link>
             </div>

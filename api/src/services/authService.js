@@ -3,6 +3,8 @@ const validator = require("validator");
 const User = require("../models/User");
 const { generateToken } = require("../utils/tokenUtil");
 const { fileToBase64, cleanupFileAfterConversion } = require("../utils/fileUtil");
+const { generateVerificationCode, sendVerificationEmail, verifyEmailCode, generateTempToken } = require("./emailVerificationService");
+const verificationStore = require("../utils/verificationStore");
 const path = require("path");
 
 // Validate user input
@@ -60,9 +62,9 @@ const checkUserExists = async (email, phone) => {
 };
 
 // Process NGO file upload
-const processNGOFile = async (file, organizationName, panNumber) => {
-  if (!organizationName || !panNumber) {
-    throw new Error("Organization name and PAN number are required for NGO registration.");
+const processNGOFile = async (file, organizationName, panNumber, officialWebsite) => {
+  if (!organizationName || !panNumber || !officialWebsite) {
+    throw new Error("Organization name, PAN number, and official website are required for NGO registration.");
   }
 
   if (!file) {
@@ -85,6 +87,7 @@ const processNGOFile = async (file, organizationName, panNumber) => {
   return {
     organizationName: organizationName.trim(),
     panNumber: panNumber.trim().toUpperCase(),
+    officialWebsite: officialWebsite.trim(),
     panPhoto: base64Image,
   };
 };
@@ -96,6 +99,7 @@ const prepareUserData = (role, email, phone, password, name, ngoData) => {
     email: email.toLowerCase(),
     phone,
     password, // Will be hashed by User model middleware
+    emailVerified: false, // Will be set to true after email verification
   };
 
   if (role === "donor") {
@@ -249,6 +253,96 @@ const changePassword = async (userId, currentPassword, newPassword) => {
   }
 };
 
+// Update user profile picture
+const updateProfilePicture = async (userId, profilePictureBuffer) => {
+  try {
+    console.log('Updating profile picture for user:', userId);
+    console.log('Buffer length:', profilePictureBuffer ? profilePictureBuffer.length : 'undefined');
+    
+    // Convert buffer to base64
+    const base64Image = profilePictureBuffer.toString('base64');
+    const mimeType = 'image/jpeg'; // Default to JPEG, you can enhance this to detect actual MIME type
+    const profilePictureData = `data:${mimeType};base64,${base64Image}`;
+    
+    console.log('Base64 data length:', profilePictureData.length);
+
+    // Find and update user
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { profilePicture: profilePictureData },
+      { new: true }
+    );
+
+    if (!user) {
+      throw new Error("User not found.");
+    }
+
+    console.log('Profile picture updated successfully for user:', user.email);
+
+    return {
+      success: true,
+      message: "Profile picture updated successfully.",
+      profilePicture: profilePictureData,
+    };
+  } catch (error) {
+    console.error("Update profile picture error:", error);
+    throw error;
+  }
+};
+
+// Generate email verification setup for signup
+const generateEmailVerification = async (email, name) => {
+  try {
+    const verificationCode = generateVerificationCode();
+    const tempToken = generateTempToken();
+    
+    // Send verification email
+    const emailSent = await sendVerificationEmail(email, verificationCode, name);
+    
+    if (!emailSent) {
+      throw new Error("Failed to send verification email");
+    }
+    
+    return {
+      tempToken,
+      verificationCode,
+      timestamp: new Date()
+    };
+  } catch (error) {
+    console.error("Error generating email verification:", error);
+    throw new Error("Failed to generate email verification");
+  }
+};
+
+// Verify email code during signup
+const verifyEmailVerificationCode = (providedCode, storedData) => {
+  try {
+    return verifyEmailCode(
+      providedCode, 
+      storedData.verificationCode, 
+      storedData.timestamp, 
+      10 // 10 minutes expiry
+    );
+  } catch (error) {
+    console.error("Error verifying email code:", error);
+    return false;
+  }
+};
+
+// Create user with email verification
+const createUserWithEmailVerification = async (userData) => {
+  try {
+    userData.emailVerified = true; // Mark as verified since they passed email verification
+    
+    const user = new User(userData);
+    await user.save();
+    return user;
+  } catch (error) {
+    console.error("Error creating user with email verification:", error);
+    throw error;
+  }
+};
+
 module.exports = {
   validateUserInput,
   checkUserExists,
@@ -259,4 +353,8 @@ module.exports = {
   verifyLoginCredentials,
   generateLoginResponse,
   changePassword,
+  updateProfilePicture,
+  generateEmailVerification,
+  verifyEmailVerificationCode,
+  createUserWithEmailVerification,
 };

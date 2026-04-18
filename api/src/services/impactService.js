@@ -18,8 +18,15 @@ const getAllImpactPosts = async (search, ngoId) => {
 
     let impactPosts = await ImpactPost.find(query)
       .populate("ngo", "organizationName email verified")
-      .populate("likes.user", "name firstName lastName")
-      .populate("comments.user", "name firstName lastName")
+      .populate("likes.user", "name firstName lastName profilePicture")
+      .populate({
+        path: "comments.user",
+        select: "name organizationName role profilePicture"
+      })
+      .populate({
+        path: "comments.replies.user",
+        select: "name organizationName role profilePicture"
+      })
       .sort({ createdAt: -1 });
 
     // Apply text search if provided
@@ -47,8 +54,15 @@ const getAllImpactPosts = async (search, ngoId) => {
 const getNGOImpactPosts = async (ngoId) => {
   try {
     const impactPosts = await ImpactPost.find({ ngo: ngoId })
-      .populate("likes.user", "name firstName lastName")
-      .populate("comments.user", "name firstName lastName")
+      .populate("likes.user", "name firstName lastName profilePicture")
+      .populate({
+        path: "comments.user",
+        select: "name organizationName role profilePicture"
+      })
+      .populate({
+        path: "comments.replies.user",
+        select: "name organizationName role profilePicture"
+      })
       .sort({ createdAt: -1 });
 
     return {
@@ -66,8 +80,15 @@ const getImpactPostById = async (id) => {
   try {
     const impactPost = await ImpactPost.findById(id)
       .populate("ngo", "organizationName email verified")
-      .populate("likes.user", "name firstName lastName")
-      .populate("comments.user", "name firstName lastName");
+      .populate("likes.user", "name firstName lastName profilePicture")
+      .populate({
+        path: "comments.user",
+        select: "name organizationName role profilePicture"
+      })
+      .populate({
+        path: "comments.replies.user",
+        select: "name organizationName role profilePicture"
+      });
 
     if (!impactPost) {
       throw new Error("Impact post not found");
@@ -186,9 +207,10 @@ const updateImpactPost = async (
       dataToUpdate,
       { new: true, runValidators: true },
     ).populate([
-      { path: "ngo", select: "organizationName email verified" },
-      { path: "likes.user", select: "name firstName lastName" },
-      { path: "comments.user", select: "name firstName lastName" },
+      { path: "ngo", select: "organizationName email verified profilePicture" },
+      { path: "likes.user", select: "name firstName lastName profilePicture" },
+      { path: "comments.user", select: "name firstName lastName profilePicture" },
+      { path: "comments.replies.user", select: "name firstName lastName profilePicture" },
     ]);
 
     return {
@@ -238,6 +260,10 @@ const toggleLikeImpactPost = async (postId, userId) => {
       (like) => like.user.toString() === userId.toString(),
     );
 
+    if (existingLikeIndex === -1 && impactPost.ngo.toString() === userId.toString()) {
+      throw new Error("You cannot like your own impact post");
+    }
+
     if (existingLikeIndex > -1) {
       // Unlike
       impactPost.likes.splice(existingLikeIndex, 1);
@@ -257,7 +283,9 @@ const toggleLikeImpactPost = async (postId, userId) => {
     }
 
     await impactPost.save();
-    await impactPost.populate("likes.user", "name firstName lastName");
+    await impactPost.populate([
+      { path: "likes.user", select: "name firstName lastName profilePicture" },
+    ]);
 
     return {
       success: true,
@@ -281,7 +309,9 @@ const addCommentToImpactPost = async (postId, userId, content) => {
     }
 
     impactPost.comments.push({ user: userId, content });
-    impactPost.commentsCount += 1;
+    
+    // Recalculate absolute count
+    impactPost.commentsCount = impactPost.comments.reduce((acc, c) => acc + 1 + (c.replies?.length || 0), 0);
 
     // Create notification for NGO
     try {
@@ -295,7 +325,10 @@ const addCommentToImpactPost = async (postId, userId, content) => {
     }
 
     await impactPost.save();
-    await impactPost.populate("comments.user", "name firstName lastName");
+    await impactPost.populate([
+      { path: "comments.user", select: "name organizationName role profilePicture" },
+      { path: "comments.replies.user", select: "name organizationName role profilePicture" }
+    ]);
 
     const newComment = impactPost.comments[impactPost.comments.length - 1];
 
@@ -340,7 +373,9 @@ const deleteCommentFromImpactPost = async (
     }
 
     impactPost.comments.pull(commentId);
-    impactPost.commentsCount = Math.max(0, impactPost.commentsCount - 1);
+    
+    // Recalculate absolute count
+    impactPost.commentsCount = impactPost.comments.reduce((acc, c) => acc + 1 + (c.replies?.length || 0), 0);
 
     await impactPost.save();
 
@@ -351,6 +386,181 @@ const deleteCommentFromImpactPost = async (
     };
   } catch (error) {
     console.error("Delete comment error:", error);
+    throw error;
+  }
+};
+
+// Update (edit) a comment on an impact post
+const updateCommentOnImpactPost = async (postId, commentId, userId, content) => {
+  try {
+    const impactPost = await ImpactPost.findById(postId);
+    if (!impactPost) {
+      throw new Error("Impact post not found");
+    }
+
+    const comment = impactPost.comments.id(commentId);
+    if (!comment) {
+      throw new Error("Comment not found");
+    }
+
+    // Only the original commenter can edit their comment
+    if (comment.user.toString() !== userId.toString()) {
+      throw new Error("Not authorized to edit this comment");
+    }
+
+    comment.content = content;
+    await impactPost.save();
+    await impactPost.populate([
+      { path: "comments.user", select: "name organizationName role profilePicture" },
+      { path: "comments.replies.user", select: "name organizationName role profilePicture" }
+    ]);
+
+    const updatedComment = impactPost.comments.id(commentId);
+
+    return {
+      success: true,
+      message: "Comment updated successfully",
+      comment: updatedComment,
+    };
+  } catch (error) {
+    console.error("Update comment error:", error);
+    throw error;
+  }
+};
+
+// Add reply to a comment
+const addReplyToComment = async (postId, commentId, userId, content) => {
+  try {
+    const impactPost = await ImpactPost.findById(postId);
+    if (!impactPost) {
+      throw new Error("Impact post not found");
+    }
+
+    const comment = impactPost.comments.id(commentId);
+    if (!comment) {
+      throw new Error("Comment not found");
+    }
+
+    // Authorization: Only the NGO who posted OR the donor who commented can reply
+    const isPostOwner = impactPost.ngo.toString() === userId.toString();
+    const isCommentOwner = comment.user.toString() === userId.toString();
+
+    if (!isPostOwner && !isCommentOwner) {
+      throw new Error("Not authorized to reply to this thread. Only the organization and the original commenter can engage here.");
+    }
+
+    comment.replies.push({ user: userId, content });
+    
+    // Recalculate absolute count
+    impactPost.commentsCount = impactPost.comments.reduce((acc, c) => acc + 1 + (c.replies?.length || 0), 0);
+
+    await impactPost.save();
+    await impactPost.populate([
+      { path: "comments.user", select: "name organizationName role profilePicture" },
+      { path: "comments.replies.user", select: "name organizationName role profilePicture" }
+    ]);
+
+    const newReply = comment.replies[comment.replies.length - 1];
+
+    return {
+      success: true,
+      message: "Reply added successfully",
+      reply: newReply,
+      commentsCount: impactPost.commentsCount,
+    };
+  } catch (error) {
+    console.error("Add reply error:", error);
+    throw error;
+  }
+};
+
+// Delete reply from a comment
+const deleteReplyFromComment = async (postId, commentId, replyId, userId, userRole) => {
+  try {
+    const impactPost = await ImpactPost.findById(postId);
+    if (!impactPost) {
+      throw new Error("Impact post not found");
+    }
+
+    const comment = impactPost.comments.id(commentId);
+    if (!comment) {
+      throw new Error("Comment not found");
+    }
+
+    const reply = comment.replies.id(replyId);
+    if (!reply) {
+      throw new Error("Reply not found");
+    }
+
+    // Check permissions
+    const canDelete =
+      reply.user.toString() === userId.toString() ||
+      impactPost.ngo.toString() === userId.toString() ||
+      userRole === "admin";
+
+    if (!canDelete) {
+      throw new Error("Not authorized to delete this reply");
+    }
+
+    comment.replies.pull(replyId);
+    
+    // Recalculate absolute count
+    impactPost.commentsCount = impactPost.comments.reduce((acc, c) => acc + 1 + (c.replies?.length || 0), 0);
+
+    await impactPost.save();
+
+    return {
+      success: true,
+      message: "Reply deleted successfully",
+      commentsCount: impactPost.commentsCount,
+    };
+  } catch (error) {
+    console.error("Delete reply error:", error);
+    throw error;
+  }
+};
+
+// Update (edit) a reply to a comment
+const updateReplyOnComment = async (postId, commentId, replyId, userId, content) => {
+  try {
+    const impactPost = await ImpactPost.findById(postId);
+    if (!impactPost) {
+      throw new Error("Impact post not found");
+    }
+
+    const comment = impactPost.comments.id(commentId);
+    if (!comment) {
+      throw new Error("Comment not found");
+    }
+
+    const reply = comment.replies.id(replyId);
+    if (!reply) {
+      throw new Error("Reply not found");
+    }
+
+    // Only the original replier can edit their reply
+    if (reply.user.toString() !== userId.toString()) {
+      throw new Error("Not authorized to edit this reply");
+    }
+
+    reply.content = content;
+    reply.edited = true;
+    
+    await impactPost.save();
+    await impactPost.populate({
+      path: "comments.replies.user",
+      select: "name organizationName role profilePicture"
+    });
+
+    const updatedReply = comment.replies.id(replyId);
+
+    return {
+      success: true,
+      message: "Reply updated successfully",
+      reply: updatedReply,
+    };
+  } catch (error) {
+    console.error("Update reply error:", error);
     throw error;
   }
 };
@@ -366,4 +576,8 @@ module.exports = {
   toggleLikeImpactPost,
   addCommentToImpactPost,
   deleteCommentFromImpactPost,
+  updateCommentOnImpactPost,
+  addReplyToComment,
+  deleteReplyFromComment,
+  updateReplyOnComment,
 };

@@ -43,8 +43,30 @@ const cleanupFileAfterConversion = (filePath) => {
   }
 };
 
+// Helper function to delete impact images from filesystem
+const deleteImpactImages = async (imagePaths) => {
+  if (!imagePaths || imagePaths.length === 0) return;
+
+  imagePaths.forEach((relPath) => {
+    try {
+      // imagePaths are stored as "/uploads/impact/filename.jpg"
+      // we need to map them back to the disk path in src/uploads/impact/
+      const filename = path.basename(relPath);
+      const filePath = path.join(__dirname, "..", "uploads", "impact", filename);
+
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+        console.log(`✅ Deleted impact image: ${filename}`);
+      }
+    } catch (error) {
+      console.error(`❌ Error deleting impact image ${relPath}:`, error.message);
+    }
+  });
+};
+
 module.exports = {
   fileToBase64,
   deleteFile,
   cleanupFileAfterConversion,
+  deleteImpactImages,
 };

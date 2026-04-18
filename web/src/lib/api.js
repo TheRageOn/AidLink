@@ -144,6 +144,21 @@ export const impactAPI = {
   deleteComment: (postId, commentId) => apiCall(`/impact/${postId}/comments/${commentId}`, {
     method: "DELETE",
   }),
+  updateComment: (postId, commentId, content) => apiCall(`/impact/${postId}/comments/${commentId}`, {
+    method: "PUT",
+    body: JSON.stringify({ content }),
+  }),
+  addReply: (postId, commentId, content) => apiCall(`/impact/${postId}/comments/${commentId}/replies`, {
+    method: "POST",
+    body: JSON.stringify({ content }),
+  }),
+  deleteReply: (postId, commentId, replyId) => apiCall(`/impact/${postId}/comments/${commentId}/replies/${replyId}`, {
+    method: "DELETE",
+  }),
+  updateReply: (postId, commentId, replyId, content) => apiCall(`/impact/${postId}/comments/${commentId}/replies/${replyId}`, {
+    method: "PUT",
+    body: JSON.stringify({ content }),
+  }),
 };
 
 // Admin APIs

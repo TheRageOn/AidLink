@@ -16,6 +16,7 @@ export default function AdminVerifyPage() {
 
   // New State for Professional Verification Card
   const [verificationAction, setVerificationAction] = useState(null); // { ngo, approved: boolean }
+  const [rejectionReason, setRejectionReason] = useState("");
 
   useEffect(() => {
     const userData = localStorage.getItem("user");
@@ -45,6 +46,7 @@ export default function AdminVerifyPage() {
           email: ngo.email,
           phone: ngo.phone,
           panNumber: ngo.panNumber,
+          officialWebsite: ngo.officialWebsite,
           panPhoto: ngo.panPhoto
             ? ngo.panPhoto.startsWith("data:")
               ? ngo.panPhoto
@@ -75,7 +77,10 @@ export default function AdminVerifyPage() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ approved }),
+          body: JSON.stringify({ 
+            approved,
+            reason: !approved ? rejectionReason : undefined
+          }),
         },
       );
 
@@ -83,6 +88,7 @@ export default function AdminVerifyPage() {
 
       if (data.success) {
         setPendingNGOs(pendingNGOs.filter((item) => item.id !== ngo.id));
+        setRejectionReason("");
         toast.success(
           approved
             ? `${ngo.organizationName} approved!`
@@ -155,6 +161,25 @@ export default function AdminVerifyPage() {
                           label="PAN Number"
                           value={ngo.panNumber}
                           font="mono"
+                        />
+                        <InfoItem
+                          icon="🌐"
+                          label="Official Website"
+                          value={
+                            ngo.officialWebsite ? (
+                              <a 
+                                href={ngo.officialWebsite} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="text-blue-400 hover:text-blue-300 hover:underline flex items-center gap-1 transition-colors"
+                              >
+                                {ngo.officialWebsite.replace(/^https?:\/\//, '')}
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                </svg>
+                              </a>
+                            ) : "Not provided"
+                          }
                         />
                       </div>
                     </div>
@@ -268,11 +293,25 @@ export default function AdminVerifyPage() {
                   ? "Approve NGO?"
                   : "Reject Request?"}
               </h2>
-              <p className="text-gray-400 mb-8 leading-relaxed">
+              <p className="text-gray-400 mb-6 leading-relaxed">
                 {verificationAction.approved
                   ? `Once approved, ${verificationAction.ngo.organizationName} will be notified and can immediately start posting campaigns.`
-                  : `Are you sure you want to reject ${verificationAction.ngo.organizationName}? This will remove their application from the system.`}
+                  : `Are you sure you want to reject ${verificationAction.ngo.organizationName}? This will remove their application.`}
               </p>
+
+              {!verificationAction.approved && (
+                <div className="mb-6 text-left">
+                  <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2 px-1">
+                    Reason for Rejection (Optional)
+                  </label>
+                  <textarea
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                    placeholder="e.g. Blurry PAN photo, incomplete organization details..."
+                    className="w-full bg-gray-900 border border-gray-700 rounded-2xl p-4 text-gray-300 focus:border-red-500 outline-none transition-colors resize-none h-24 text-sm"
+                  />
+                </div>
+              )}
               <div className="flex flex-col gap-3">
                 <button
                   onClick={executeVerification}
@@ -282,7 +321,10 @@ export default function AdminVerifyPage() {
                   {verificationAction.approved ? "Approval" : "Rejection"}
                 </button>
                 <button
-                  onClick={() => setVerificationAction(null)}
+                  onClick={() => {
+                    setVerificationAction(null);
+                    setRejectionReason("");
+                  }}
                   className="w-full py-4 bg-transparent hover:bg-gray-700 text-gray-500 rounded-2xl font-bold transition"
                 >
                   Cancel

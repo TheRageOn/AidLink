@@ -75,7 +75,17 @@ const impactUpload = multer({
   fileFilter: imageFilter,
 });
 
+// Memory storage for profile pictures (stored in buffer)
+const memoryStorage = multer.memoryStorage();
+
+const profileUpload = multer({
+  storage: memoryStorage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  fileFilter: imageFilter,
+});
+
 module.exports = panUpload; // Default export for backward compatibility
 module.exports.panUpload = panUpload;
 module.exports.campaignUpload = campaignUpload;
 module.exports.impactUpload = impactUpload;
+module.exports.profileUpload = profileUpload;

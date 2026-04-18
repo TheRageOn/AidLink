@@ -10,6 +10,40 @@ class KhaltiService {
    * Initiate Khalti payment
    */
   static async initiatePayment(campaignId, amount, user) {
+    // Validate campaign exists and check goal status
+    const campaign = await Campaign.findById(campaignId);
+    if (!campaign) {
+      return {
+        success: false,
+        message: "Campaign not found"
+      };
+    }
+
+    // Check if campaign is already completed
+    if (campaign.status === 'Completed') {
+      return {
+        success: false,
+        message: "This campaign has already reached its funding goal and is no longer accepting donations."
+      };
+    }
+
+    // Check if campaign is active
+    if (campaign.status !== 'Active') {
+      return {
+        success: false,
+        message: "This campaign is not currently accepting donations."
+      };
+    }
+
+    // Check if this donation would exceed goal
+    if (campaign.raised + amount > campaign.goal) {
+      const remainingAmount = campaign.goal - campaign.raised;
+      return {
+        success: false,
+        message: `This campaign only needs NPR ${remainingAmount} more to reach its goal. Please reduce your donation amount.`
+      };
+    }
+
     // Generate unique transaction ID with campaign ID included
     const transactionId = `AIDLINK_${campaignId}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
@@ -59,16 +93,26 @@ class KhaltiService {
     );
 
     if (khaltiResponse.status === 200 && khaltiResponse.data.pidx) {
+      let paymentUrl = khaltiResponse.data.payment_url;
+      
+      // Force test-pay domain if in test mode but Khalti returns production domain
+      if (process.env.KHALTI_MODE === 'test' && paymentUrl.includes('pay.khalti.com') && !paymentUrl.includes('test-pay')) {
+        paymentUrl = paymentUrl.replace('pay.khalti.com', 'test-pay.khalti.com');
+      }
+
       return {
         success: true,
         data: {
-          payment_url: khaltiResponse.data.payment_url,
+          payment_url: paymentUrl,
           transaction_id: transactionId,
           pidx: khaltiResponse.data.pidx
         }
       };
     } else {
-      throw new Error(khaltiResponse.data.message || "Payment initiation failed");
+      return {
+        success: false,
+        message: khaltiResponse.data.message || "Payment initiation failed"
+      };
     }
   }
 
@@ -124,17 +168,36 @@ class KhaltiService {
       throw new Error("Invalid transaction ID format");
     }
 
-    // Verify campaign exists
+    // Verify campaign exists and check goal status
     const campaign = await Campaign.findById(campaignId);
     if (!campaign) {
       throw new Error("Campaign not found");
+    }
+
+    // Check if campaign is already completed
+    if (campaign.status === 'Completed') {
+      throw new Error("This campaign has already reached its funding goal and is no longer accepting donations.");
+    }
+
+    // Check if campaign is active
+    if (campaign.status !== 'Active') {
+      throw new Error("This campaign is not currently accepting donations.");
+    }
+
+    // Get donation amount
+    const donationAmount = paymentData.total_amount / 100; // Convert back to NPR
+
+    // Check if this donation would exceed the goal
+    if (campaign.raised + donationAmount > campaign.goal) {
+      const remainingAmount = campaign.goal - campaign.raised;
+      throw new Error(`This campaign only needs NPR ${remainingAmount} more to reach its goal. Please reduce your donation amount.`);
     }
 
     // Create donation record
     const donation = new Donation({
       donor: donorId,
       campaign: campaignId,
-      amount: paymentData.total_amount / 100, // Convert back to NPR
+      amount: donationAmount,
       paymentMethod: 'khalti',
       paymentId: paymentData.pidx,
       status: 'Completed',
@@ -152,13 +215,23 @@ class KhaltiService {
       _id: { $ne: donation._id } // Exclude the current donation
     });
 
-    // Update campaign totals - only increment donors if this is their first donation
-    await Campaign.findByIdAndUpdate(campaignId, {
+    // Calculate new raised amount
+    const newRaisedAmount = campaign.raised + donationAmount;
+
+    // Update campaign totals and check for goal completion
+    const updateData = {
       $inc: { 
-        raised: paymentData.total_amount / 100,
+        raised: donationAmount,
         donors: existingDonation ? 0 : 1 // Only increment if first-time donor
       }
-    });
+    };
+
+    // Check if goal is reached after this donation
+    if (newRaisedAmount >= campaign.goal) {
+      updateData.$set = { status: 'Completed' };
+    }
+
+    await Campaign.findByIdAndUpdate(campaignId, updateData);
 
     // Create notification for NGO
     try {
@@ -166,7 +239,7 @@ class KhaltiService {
         campaign.ngo,
         campaignId,
         donorId,
-        paymentData.total_amount / 100
+        donationAmount
       );
     } catch (notificationError) {
       console.error("Failed to create donation notification:", notificationError);
@@ -178,7 +251,7 @@ class KhaltiService {
       message: "Payment verified and donation recorded successfully",
       data: {
         donation_id: donation._id,
-        amount: paymentData.total_amount / 100,
+        amount: donationAmount,
         campaign_title: campaign.title
       }
     };
